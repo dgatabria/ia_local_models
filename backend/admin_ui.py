@@ -2,6 +2,11 @@ import streamlit as st
 import auth
 import database as db
 
+# Tope del campo "Máx. tokens de respuesta" (60K). Con modelos que razonan
+# (Qwen4, Qwen3.8...) el razonamiento consume del mismo presupuesto que la
+# respuesta, así que 8192 se quedaba corto.
+MAX_RESPONSE_TOKENS = 61440
+
 
 @st.dialog("⚙️ Opciones de usuario")
 def _admin_options_dialog(user):
@@ -149,7 +154,10 @@ def _render_models_tab():
         ctx_size = st.number_input("Context size", min_value=1024, step=1024, value=32768)
         system_prompt = st.text_area("System prompt", value="Respondé siempre en el idioma del usuario.")
         temperature = st.slider("Temperature", 0.0, 1.5, 0.7, 0.05)
-        max_tokens = st.slider("Máx. tokens de respuesta", 64, 8192, 512, 64)
+        max_tokens = st.number_input(
+            "Máx. tokens de respuesta (incluye el razonamiento)",
+            min_value=64, max_value=MAX_RESPONSE_TOKENS, value=512, step=512,
+        )
         is_convenience = st.checkbox(
             "Este modelo es para tareas de convenience de la app (titular chats, sugerir recuerdos)"
         )
@@ -172,7 +180,11 @@ def _render_edit_model_form(m):
         ctx_size = st.number_input("Context size", min_value=1024, step=1024, value=m["ctx_size"], key=f"mc_{m['id']}")
         system_prompt = st.text_area("System prompt", value=m["system_prompt"], key=f"msp_{m['id']}")
         temperature = st.slider("Temperature", 0.0, 1.5, float(m["temperature"]), 0.05, key=f"mt_{m['id']}")
-        max_tokens = st.slider("Máx. tokens de respuesta", 64, 8192, m["max_tokens"], 64, key=f"mmt_{m['id']}")
+        max_tokens = st.number_input(
+            "Máx. tokens de respuesta (incluye el razonamiento)",
+            min_value=64, max_value=MAX_RESPONSE_TOKENS, value=min(int(m["max_tokens"]), MAX_RESPONSE_TOKENS),
+            step=512, key=f"mmt_{m['id']}",
+        )
         is_convenience = st.checkbox(
             "Este modelo es para tareas de convenience de la app", value=m["is_convenience"], key=f"mcv_{m['id']}"
         )
