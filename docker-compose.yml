@@ -249,6 +249,53 @@ services:
               count: all
               capabilities: [gpu]
 
+  # Qwen4-35B-A3B (Unsloth UD-IQ4_XS) servido con Strata 0.2.26 (imagen
+  # propia sobre 0.2.24-cuda13, ver su Dockerfile). Reemplazo previsto de
+  # llm_server_qwen38_coder. Arquitectura híbrida: 30 capas Gated DeltaNet
+  # (sin KV) + 10 de atención dispersa, así que la KV a 1M tokens en int8
+  # pesa ~10.3 GiB (+1.25 GiB del indexer). La tabla de n-grams (shard 2,
+  # 10.7 GiB) va en RAM o se lee del SSD; los expertos que no entran en la
+  # GPU van a RAM. Calidad medida por Strata contra BF16: top-1 0.9705,
+  # KL 0.0207. Contexto nativo 1048576.
+  # Expone API OpenAI-compatible en :8088 -> :8080 sin API key. NO convive
+  # con otro llm_server en la GPU.
+  llm_server_qwen4:
+    profiles: ["qwen4"]
+    build: ./llm_server_qwen4_35b_a3b
+    container_name: llm_server_qwen4
+    restart: "no"
+    stop_grace_period: 2m
+    shm_size: 2gb
+    ulimits:
+      memlock: -1
+    ports:
+      - "8088:8080"
+    environment:
+      FAMILY: qwen4-35b-a3b
+      MODEL: ${STRATA_MODEL_QWEN4:-UD-IQ4_XS}
+      MODEL_PATH: /models/Qwen4-35B-A3B/UD-IQ4_XS
+      CONTEXT: ${STRATA_CTX_SIZE_QWEN4:-1048576}
+      PARALLEL: ${STRATA_PARALLEL_QWEN4:-1}
+      KV: ${STRATA_KV_QWEN4:-int8}
+      # Lector de imágenes en CPU: requiere mmproj-BF16.gguf DENTRO de MODEL_PATH
+      # (con archivos propios Strata no lo descarga; si falta, arranca solo texto).
+      VISION: ${STRATA_VISION_QWEN4:-cpu}
+      TUNE: ${STRATA_TUNE_QWEN4:-skip}
+      # Flags avanzados de `strata launch --set KEY=VALUE` separados por espacio.
+      STRATA_SET: ${STRATA_SET_QWEN4:-}
+      NO_API_KEY: "1"
+      STRATA_ALLOWED_HOSTS: "*"
+    volumes:
+      - ~/ai_models:/models
+      - ~/ai_models/Qwen4-35B-A3B/strata_data:/data
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
   app:
     build: ./backend
     container_name: airllm_app
